@@ -1,0 +1,13 @@
+KubeOS: kubeos-control-plane
+Copyright 2026 KubeOS contributors
+
+This repository's own work - the packaging in debian/, the systemd units and
+kubeos-etcd-backup - is licensed AGPL-3.0 (see LICENSE).
+
+The Kubernetes control-plane binaries (kube-apiserver, kube-controller-manager,
+kube-scheduler, kube-proxy) and etcd are the upstream Apache-2.0 packages,
+copied byte for byte. Their licence texts ship in this package at
+/usr/share/doc/kubeos-control-plane/LICENSE.kubernetes and LICENSE.etcd.
+
+KubeOS is not affiliated with, endorsed by, or sponsored by the Kubernetes
+project, the Cloud Native Computing Foundation, or the etcd project.
