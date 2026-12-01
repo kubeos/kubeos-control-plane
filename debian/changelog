@@ -1,3 +1,16 @@
+kubeos-control-plane (1.37.2-13) trixie; urgency=medium
+
+  * etcd 3.6.5 -> 3.6.14: fixes CVE-2026-73500 / GHSA-6vch-q96h-7gc3, an
+    unauthenticated remote DoS. A network attacker who can reach etcd's TLS
+    listener opens connections without a ClientHello; unbounded goroutine/map
+    growth exhausts etcd memory and takes the control plane down. The firewall
+    drops 2379/2380 from the LAN but accepts all traffic from cni*, so any pod
+    on the node can reach it, and the attack is pre-auth (client-cert auth does
+    not help). The pin is the only change; the build verifies etcd's upstream
+    SHA256SUMS and that the binary reports 3.6.14.
+
+ -- KubeOS <mail@kubeos.in>  Tue, 01 Dec 2026 20:10:00 +0530
+
 kubeos-control-plane (1.37.2-12) trixie; urgency=medium
 
   * Relicensed to AGPL-3.0: this package's own code is now under the GNU Affero
