@@ -1,6 +1,9 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Kubernetes, etcd
 Source: https://github.com/kubeos/KubeOS-Linux
+Comment: The Kubernetes control-plane binaries and etcd in payload/ are the
+ upstream Apache-2.0 packages; their licence texts ship at
+ /usr/share/doc/kubeos-control-plane/LICENSE.kubernetes and LICENSE.etcd.
 
 Files: *
 Copyright: The Kubernetes Authors; The etcd Authors
