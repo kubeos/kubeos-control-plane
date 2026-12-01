@@ -11,7 +11,7 @@ set -eu
 
 DEST=${1:?usage: fetch-upstream.sh <bin-dir>}
 KUBE_VERSION=${KUBE_VERSION:-v1.37.2}
-ETCD_VERSION=${ETCD_VERSION:-v3.6.5}
+ETCD_VERSION=${ETCD_VERSION:-v3.6.14}
 BINARIES="kube-apiserver kube-controller-manager kube-scheduler kube-proxy"
 
 log() { printf 'fetch-upstream: %s\n' "$*"; }
