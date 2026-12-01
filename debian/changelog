@@ -1,3 +1,15 @@
+kubeos-control-plane (1.37.2-14) trixie; urgency=medium
+
+  * etcd's CLIENT listener is loopback-only. The unit bound
+    https://${NODE_IP}:2379 as well as 127.0.0.1:2379, so the TLS listener was on
+    the LAN and only the firewall kept it private; with the firewall off, or from
+    a pod (which the firewall accepts), it was reachable. The API server is the
+    only client and uses 127.0.0.1:2379, so the LAN listener is gone. The PEER
+    listener stays on ${NODE_IP}:2380 for etcd's own membership; the firewall
+    drops it from the LAN and peer-client-cert-auth protects it.
+
+ -- KubeOS <mail@kubeos.in>  Wed, 02 Dec 2026 01:55:00 +0530
+
 kubeos-control-plane (1.37.2-13) trixie; urgency=medium
 
   * etcd 3.6.5 -> 3.6.14: fixes CVE-2026-73500 / GHSA-6vch-q96h-7gc3, an
