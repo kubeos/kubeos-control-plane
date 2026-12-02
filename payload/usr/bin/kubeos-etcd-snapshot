@@ -1,0 +1,90 @@
+#!/bin/sh
+# KubeOS: list, take, download and delete etcd snapshots from the CLI.
+#
+# WHEN   on the control plane, as root:
+#            kubeos-etcd-snapshot list
+#            kubeos-etcd-snapshot take
+#            kubeos-etcd-snapshot download <name> [destination]
+#            kubeos-etcd-snapshot delete <name>
+# WHY    the dashboard's Snapshots page can do all four; the shipped CLI could only
+#        take a snapshot (kubeos-etcd-backup). A headless/SSH-only operator could not
+#        list, fetch or remove them. This command uses the same directory, the same
+#        name rules and the same etcdctl as the page.
+# SAFE   list/download are read-only; take uses the verified .part save; delete asks
+#        you to type the file name and refuses a name outside the snapshot directory.
+set -eu
+
+SNAPSHOT_DIR=/var/lib/kubeos/etcd-snapshots
+SNAPSHOT_NAME_RE='^[A-Za-z0-9._-]{1,120}\.db$'
+BACKUP=/usr/bin/kubeos-etcd-backup
+
+log() { printf 'kubeos-etcd-snapshot: %s\n' "$*"; }
+die() { printf 'kubeos-etcd-snapshot: ERROR: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat >&2 <<'USAGE'
+usage:
+  kubeos-etcd-snapshot list
+  kubeos-etcd-snapshot take
+  kubeos-etcd-snapshot download <name> [destination]
+  kubeos-etcd-snapshot delete <name>
+USAGE
+    exit 2
+}
+
+valid_name() {
+    printf '%s' "$1" | grep -Eq "$SNAPSHOT_NAME_RE"
+}
+
+[ "$(id -u)" -eq 0 ] || die "run this as root"
+[ $# -ge 1 ] || usage
+action=$1
+shift
+
+case $action in
+    list)
+        [ $# -eq 0 ] || usage
+        [ -d "$SNAPSHOT_DIR" ] || { log "no snapshots yet ($SNAPSHOT_DIR does not exist)"; exit 0; }
+        found=0
+        for file in "$SNAPSHOT_DIR"/*.db; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            valid_name "$name" || continue
+            found=1
+            printf '%s\t%s\t%s\n' "$name" "$(du -h "$file" | cut -f1)" \
+                "$(date -r "$file" '+%Y-%m-%d %H:%M:%S')"
+        done
+        [ "$found" -eq 1 ] || log "no snapshots in $SNAPSHOT_DIR"
+        ;;
+    take)
+        [ $# -eq 0 ] || usage
+        [ -x "$BACKUP" ] || die "$BACKUP is missing"
+        "$BACKUP"
+        ;;
+    download)
+        [ $# -ge 1 ] && [ $# -le 2 ] || usage
+        name=$1
+        dest=${2:-$name}
+        valid_name "$name" || die "invalid snapshot name"
+        [ -f "$SNAPSHOT_DIR/$name" ] || die "no such snapshot: $name"
+        if [ "$dest" = "-" ]; then
+            cat "$SNAPSHOT_DIR/$name"
+        else
+            cp "$SNAPSHOT_DIR/$name" "$dest" || die "could not write $dest"
+            log "wrote $dest ($(du -h "$dest" | cut -f1))"
+        fi
+        ;;
+    delete)
+        [ $# -eq 1 ] || usage
+        name=$1
+        valid_name "$name" || die "invalid snapshot name"
+        [ -f "$SNAPSHOT_DIR/$name" ] || die "no such snapshot: $name"
+        printf 'type the file name to confirm deletion (%s): ' "$name" >&2
+        read -r answer || answer=""
+        [ "$answer" = "$name" ] || die "cancelled (the name did not match)"
+        rm -f "$SNAPSHOT_DIR/$name" || die "could not delete $name"
+        log "deleted $name"
+        ;;
+    -h|--help|help) usage ;;
+    *) usage ;;
+esac
