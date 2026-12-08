@@ -25,20 +25,22 @@ Type=notify
 EnvironmentFile=/etc/kubeos/cluster-network.conf
 StateDirectory=etcd
 StateDirectoryMode=0700
-# The CLIENT listener is loopback-only on purpose: the API server is the only client
-# and it uses https://127.0.0.1:2379. Binding ${NODE_IP}:2379 as well put etcd's TLS
-# listener on the LAN, where only the firewall kept it private; with the firewall off
-# (or from a pod, which the firewall accepts) the listener was reachable. The PEER
-# listener stays on ${NODE_IP}:2380 because etcd's own membership uses it; the firewall
-# drops it from the LAN and peer-client-cert-auth protects it.
+# BOTH listeners are loopback-only on purpose. The API server is the only client and it
+# uses https://127.0.0.1:2379. Binding ${NODE_IP}:2379 as well put etcd's TLS listener on
+# the LAN, where only the firewall kept it private; with the firewall off (or from a pod,
+# which the firewall accepts) the listener was reachable. The PEER listener had the same
+# problem: it sat on ${NODE_IP}:2380 and only the firewall kept it off the LAN (measured
+# 2026-12-08). KubeOS has one control plane per cluster, so no peer ever needs a LAN
+# address; the peer certificate already carries 127.0.0.1. An existing cluster is migrated
+# by the package postinst before this unit restarts.
 ExecStart=/usr/bin/etcd \
     --name=kubeos \
     --data-dir=/var/lib/etcd \
     --listen-client-urls=https://127.0.0.1:2379 \
     --advertise-client-urls=https://127.0.0.1:2379 \
-    --listen-peer-urls=https://${NODE_IP}:2380 \
-    --initial-advertise-peer-urls=https://${NODE_IP}:2380 \
-    --initial-cluster=kubeos=https://${NODE_IP}:2380 \
+    --listen-peer-urls=https://127.0.0.1:2380 \
+    --initial-advertise-peer-urls=https://127.0.0.1:2380 \
+    --initial-cluster=kubeos=https://127.0.0.1:2380 \
     --initial-cluster-state=new \
     --initial-cluster-token=kubeos-cluster \
     --cert-file=/etc/kubernetes/pki/etcd/server.crt \
