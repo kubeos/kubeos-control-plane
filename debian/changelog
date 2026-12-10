@@ -1,3 +1,15 @@
+kubeos-control-plane (1.37.2-16) trixie; urgency=medium
+
+  * Fixes from the 2026-12-08 audit.
+    - etcd's PEER listener is loopback-only (127.0.0.1:2380), like the client
+      listener. It used to sit on the node's LAN address, where only the
+      firewall kept it private; the firewall comment already claimed loopback.
+      The postinst migrates an existing member's peer URL before the unit
+      restarts, so an upgrade does not leave etcd unable to start.
+    - kubeos-etcd-backup --help prints usage instead of taking a snapshot.
+
+ -- KubeOS <mail@kubeos.in>  Mon, 08 Dec 2026 22:35:00 +0530
+
 kubeos-control-plane (1.37.2-15) trixie; urgency=medium
 
   * kubeos-etcd-snapshot: list, take, download and delete etcd snapshots from

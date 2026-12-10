@@ -8,6 +8,34 @@
 #       chroot), and a worker simply has the unit conditioned away.
 set -e
 
+# BEFORE debhelper restarts etcd: move the stored peer URL to loopback if it is still the
+# node IP. The unit now listens on 127.0.0.1:2380, and etcd refuses to start when the stored
+# peer URL differs from --initial-advertise-peer-urls, so an existing cluster must be
+# migrated first (measured 2026-12-08 on a live node). A fresh install has no etcd running,
+# so this is skipped there; a worker has no etcd either.
+if [ "${1:-}" = "configure" ] && [ -d /run/systemd/system ] &&
+   systemctl is-active --quiet etcd 2>/dev/null; then
+    node_ip=$(cat /etc/kubeos/node-ip 2>/dev/null || true)
+    etcdctl_bin=/usr/local/bin/etcdctl
+    if [ -n "$node_ip" ] && [ -x "$etcdctl_bin" ]; then
+        line=$("$etcdctl_bin" --endpoints=https://127.0.0.1:2379 \
+            --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+            --cert=/etc/kubernetes/pki/etcd/server.crt \
+            --key=/etc/kubernetes/pki/etcd/server.key \
+            member list 2>/dev/null | grep ":2380" | head -1)
+        member=$(printf '%s' "$line" | cut -d, -f1)
+        peer=$(printf '%s' "$line" | cut -d, -f4 | tr -d ' ')
+        if [ -n "$member" ] && [ "$peer" = "https://$node_ip:2380" ]; then
+            "$etcdctl_bin" --endpoints=https://127.0.0.1:2379 \
+                --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+                --cert=/etc/kubernetes/pki/etcd/server.crt \
+                --key=/etc/kubernetes/pki/etcd/server.key \
+                member update "$member" --peer-urls=https://127.0.0.1:2380 >/dev/null 2>&1 ||
+                echo "KubeOS control plane: WARNING: could not move the etcd peer URL to loopback; etcd may not restart" >&2
+        fi
+    fi
+fi
+
 # debhelper inserts its generated snippets here; it must sit before this script's own exits.
 #DEBHELPER#
 

@@ -13,6 +13,13 @@
 #        until they delete it.
 set -eu
 
+
+# --help must never run the default action: a capability probe that writes a snapshot or
+# starts a daemon is a trap (audit 2026-12-08). Print the header comment instead.
+case ${1:-} in
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
 SNAPSHOT_DIR=/var/lib/kubeos/etcd-snapshots
 ETCDCTL=/usr/local/bin/etcdctl
 ETCD_PKI=/etc/kubernetes/pki/etcd
