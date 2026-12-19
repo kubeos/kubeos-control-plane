@@ -7,7 +7,7 @@
 #        so a worker is skipped without noise, and the script double-checks the same thing: a
 #        worker must never create an empty file that looks like a backup.
 # SAFE   Re-runnable, and it never deletes a good snapshot to make room for a bad one: the new
-#        dump is written to a .part file, VERIFIED with `etcdctl snapshot status`, and only then
+#        dump is written to a .part file, VERIFIED with `etcdutl snapshot status`, and only then
 #        renamed into place. Retention touches ONLY the files this node created on a schedule
 #        (prefix kubeos-etcd-<hostname>-); a snapshot an operator took from the dashboard stays
 #        until they delete it.
@@ -22,6 +22,11 @@ esac
 
 SNAPSHOT_DIR=/var/lib/kubeos/etcd-snapshots
 ETCDCTL=/usr/local/bin/etcdctl
+# etcd 3.6 moved `snapshot status` (and restore) out of etcdctl into etcdutl. `snapshot save`
+# stayed in etcdctl. Without etcdutl the verify below would be a silent no-op: on 3.6.14
+# `etcdctl snapshot status <file>` prints its usage and exits 0, for a real snapshot AND for a
+# garbage file (measured 2026-12-19), so a corrupt backup would have been renamed into place.
+ETCDUTL=/usr/bin/etcdutl
 ETCD_PKI=/etc/kubernetes/pki/etcd
 ETCD_ENDPOINT=https://127.0.0.1:2379
 KEEP=7
@@ -32,6 +37,13 @@ log() { printf 'kubeos-etcd-backup: %s\n' "$*"; }
 if [ ! -x "$ETCDCTL" ] || [ ! -f "$ETCD_PKI/server.crt" ]; then
     log "no etcd on this machine (not a control plane) - nothing to back up"
     exit 0
+fi
+
+# A missing etcdutl must be a hard error, not a skipped verification: it is what proves the
+# snapshot is readable, and it ships in the same package as etcdctl.
+if [ ! -x "$ETCDUTL" ]; then
+    log "ERROR: $ETCDUTL is missing (kubeos-control-plane should ship it) - refusing to write an unverified backup"
+    exit 1
 fi
 
 install -d -m 0700 "$SNAPSHOT_DIR"
@@ -50,7 +62,8 @@ if ! ETCDCTL_API=3 "$ETCDCTL" \
 fi
 
 # A file that does not verify is not a backup. Check before it can replace anything.
-if ! ETCDCTL_API=3 "$ETCDCTL" snapshot status "$partial" >/dev/null 2>&1; then
+# etcdutl, not etcdctl: on etcd 3.6 `etcdctl snapshot status` prints usage and exits 0.
+if ! "$ETCDUTL" snapshot status "$partial" >/dev/null 2>&1; then
     log "ERROR: the snapshot did not verify - discarded, existing backups untouched"
     exit 1
 fi
@@ -58,7 +71,7 @@ fi
 chmod 0600 "$partial"
 mv "$partial" "$target"
 trap - EXIT INT TERM
-log "wrote $(basename "$target") ($(du -h "$target" | cut -f1)), revision $(ETCDCTL_API=3 "$ETCDCTL" snapshot status "$target" 2>/dev/null | tail -1 | awk -F, '{print $2}' | tr -d ' ')"
+log "wrote $(basename "$target") ($(du -h "$target" | cut -f1)), revision $("$ETCDUTL" snapshot status "$target" 2>/dev/null | tail -1 | awk -F, '{print $2}' | tr -d ' ')"
 
 # Retention: newest KEEP of OUR files; everything else is left alone on purpose.
 count=$(ls -1t "$SNAPSHOT_DIR/$PREFIX"*.db 2>/dev/null | wc -l)

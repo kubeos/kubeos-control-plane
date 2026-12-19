@@ -1,3 +1,19 @@
+kubeos-control-plane (1.37.2-17) trixie; urgency=medium
+
+  * Ship etcdutl from the same etcd v3.6.14 tarball as etcd and etcdctl.
+    etcd 3.6 moved `snapshot status` and `snapshot restore` out of etcdctl
+    into etcdutl, so without it the nightly backup could not verify what it
+    wrote and the documented restore procedure could not run.
+  * kubeos-etcd-backup: verify the .part file and read the revision with
+    etcdutl, and treat a missing etcdutl as a hard error instead of skipping
+    the verification. On etcd 3.6.14 `etcdctl snapshot status` prints its
+    usage and exits 0 - for a real snapshot and for a garbage file - so the
+    old check passed everything and the journal's revision field was blank.
+  * fetch-upstream.sh: probe etcdctl/etcdutl with their `version` subcommand
+    (neither has --version), extract etcdutl, and assert its version.
+
+ -- KubeOS <mail@kubeos.in>  Sat, 19 Dec 2026 11:10:00 +0530
+
 kubeos-control-plane (1.37.2-16) trixie; urgency=medium
 
   * Fixes from the 2026-12-08 audit.
