@@ -38,9 +38,18 @@ fetch() {
 
 # already there and reporting the right version? Then do not download it again: the payload
 # directory survives between builds, and re-fetching 360 MB per rebuild is a waste of a build.
+# etcdctl and etcdutl have NO --version flag (measured: "Error: unknown flag: --version", exit 1);
+# they answer the `version` subcommand. Everything else takes --version.
+print_version() {   # print_version <path>
+    case "$(basename "$1")" in
+        etcdctl | etcdutl) "$1" version 2>/dev/null ;;
+        *) "$1" --version 2>/dev/null ;;
+    esac
+}
+
 need() {   # need <path> <version-text>
     [ -x "$1" ] || return 0
-    if "$1" --version 2>/dev/null | grep -qF "$2"; then return 1; fi
+    if print_version "$1" | grep -qF "$2"; then return 1; fi
     return 0
 }
 
@@ -59,7 +68,8 @@ for bin in $BINARIES; do
 done
 
 # --- etcd: the release ships a SHA256SUMS file -------------------------------
-if ! need "$DEST/etcd" "${ETCD_VERSION#v}" && ! need "$DEST/etcdctl" "${ETCD_VERSION#v}"; then
+if ! need "$DEST/etcd" "${ETCD_VERSION#v}" && ! need "$DEST/etcdctl" "${ETCD_VERSION#v}" \
+        && ! need "$DEST/etcdutl" "${ETCD_VERSION#v}"; then
     log "etcd $ETCD_VERSION already present"
     log "done"
     exit 0
@@ -72,7 +82,10 @@ fetch "$BASE/SHA256SUMS" "$WORK/SHA256SUMS" || die "could not download etcd's SH
 ( cd "$WORK" && grep " $TARBALL\$" SHA256SUMS > etcd.sum && sha256sum -c etcd.sum ) \
     || die "etcd checksum mismatch"
 tar -xzf "$WORK/$TARBALL" -C "$WORK"
-for bin in etcd etcdctl; do
+# etcdutl is not optional: etcd 3.6 moved `snapshot status` and `snapshot restore` out of
+# etcdctl into etcdutl, so without it the nightly backup cannot verify what it wrote and the
+# documented restore procedure does not run (measured 2026-12-19 on 192.168.122.5/.6).
+for bin in etcd etcdctl etcdutl; do
     install -m 0755 "$WORK/etcd-${ETCD_VERSION}-linux-amd64/$bin" "$DEST/$bin"
 done
 
@@ -86,4 +99,12 @@ done
 case "$("$DEST/etcd" --version 2>/dev/null | head -n 2 | tr '\n' ' ')" in
     *"${ETCD_VERSION#v}"*) log "etcd $ETCD_VERSION ok" ;;
     *) die "etcd does not report $ETCD_VERSION" ;;
+esac
+case "$("$DEST/etcdctl" version 2>/dev/null | head -n 1)" in
+    *"${ETCD_VERSION#v}"*) log "etcdctl $ETCD_VERSION ok" ;;
+    *) die "etcdctl does not report $ETCD_VERSION" ;;
+esac
+case "$("$DEST/etcdutl" version 2>/dev/null | head -n 1)" in
+    *"${ETCD_VERSION#v}"*) log "etcdutl $ETCD_VERSION ok" ;;
+    *) die "etcdutl does not report $ETCD_VERSION" ;;
 esac

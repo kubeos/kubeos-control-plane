@@ -10,6 +10,7 @@ build time by config/hooks/normal/9025-vendor-control-plane-binaries.hook.chroot
   kube-proxy                Kubernetes, same source
   etcd                      etcd, https://github.com/etcd-io/etcd/releases/
   etcdctl                   etcd, same source
+  etcdutl                   etcd, same source (snapshot status/restore in etcd 3.6+)
 
 kubelet, kubectl and kubeadm are NOT vendored here: they are installed from the
 pkgs.k8s.io apt repository and live in /usr/bin.
